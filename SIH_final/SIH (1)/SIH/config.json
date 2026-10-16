@@ -1,0 +1,65 @@
+﻿{
+  "system": {
+    "model_path": "yolov8n.pt",
+    "conf_threshold": 0.35,
+    "telemetry_interval_sec": 1.0
+  },
+  "queue_zone": {
+    "id": "checkout_counter_1",
+    "name": "Primary Checkout Queue",
+    "normalized_polygon": [
+      [0.15, 0.30],
+      [0.55, 0.30],
+      [0.55, 0.85],
+      [0.15, 0.85]
+    ],
+    "max_lost_sec": 2.5,
+    "reassociate_dist_px": 80.0,
+    "alert_wait_sec_threshold": 120.0,
+    "alert_queue_count_threshold": 4
+  },
+  "shelves": [
+    {
+      "shelf_id": "Aisle_1_Snacks",
+      "name": "Snacks & Confectionery Rack",
+      "normalized_polygon": [
+        [0.65, 0.20],
+        [0.90, 0.20],
+        [0.90, 0.65],
+        [0.65, 0.65]
+      ],
+      "threshold_low_pct": 25.0,
+      "threshold_moderate_pct": 50.0,
+      "alert_persistence_sec": 5.0,
+      "baseline_edge_density": 0.12
+    }
+  ],
+  "dispatcher": {
+    "enabled": false,
+    "target_url": "http://192.168.1.120:5000/api/staff/alert",
+    "timeout_sec": 2.0,
+    "cooldown_sec": 45.0
+  },
+  "storage": {
+    "db_path": "retail_edge_telemetry.db",
+    "retention_days": 7
+  },
+  "dashboard": {
+    "ws_port": 8000,
+    "refresh_interval_ms": 1000,
+    "alert_thresholds": {
+      "queue_wait_sec": 120,
+      "occupancy_critical": 80,
+      "queue_count_critical": 8
+    },
+    "next_dev_port": 3000
+  },
+  "mqtt": {
+    "enabled": false,
+    "broker_host": "localhost",
+    "broker_port": 1883,
+    "topic_prefix": "sih/retail",
+    "node_id": "edge-node-01",
+    "qos": 1
+  }
+}

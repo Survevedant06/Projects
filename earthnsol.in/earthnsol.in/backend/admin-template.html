@@ -1,0 +1,404 @@
+<div class="admin-wrap" id="admin-wrap">
+  <!-- Sidebar Overlay -->
+  <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleAdminSidebar()"></div>
+  
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-logo">
+      <img src="logo.jpg" alt="EarthNsol">
+      <div><span>EarthNsol</span><small>Admin Panel</small></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">Main</div>
+      <div class="nav-item active" onclick="showTab('dashboard',this)"><span class="icon">📊</span>Dashboard</div>
+      <div class="nav-item" onclick="showTab('analytics',this)"><span class="icon">📈</span>Analytics</div>
+      <div class="nav-section">Store</div>
+      <div class="nav-item" onclick="showTab('orders',this)"><span class="icon">📦</span>Orders</div>
+      <div class="nav-item" onclick="showTab('products',this)"><span class="icon">🛍️</span>Products</div>
+      <div class="nav-item" onclick="showTab('deals',this)"><span class="icon">🎟️</span>Deals</div>
+      <div class="nav-section">Users</div>
+      <div class="nav-item" onclick="showTab('customers',this)"><span class="icon">👥</span>Customers</div>
+      <div class="nav-item" onclick="showTab('influencers',this)"><span class="icon">📣</span>Influencers</div>
+      <div class="nav-item" onclick="showTab('shipping',this)"><span class="icon">🚚</span>Shipping Settings</div>
+    </nav>
+    <button class="logout-btn" onclick="doLogout()">🚪 Logout</button>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main">
+    <div class="topbar">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <button class="admin-menu-toggle" onclick="toggleAdminSidebar()" style="background:none; border:none; font-size:1.6rem; color:var(--ink); cursor:pointer;">☰</button>
+        <h1 id="page-title">Dashboard</h1>
+      </div>
+      <div class="topbar-right">
+        <span class="admin-badge" id="admin-email-badge">Admin</span>
+        <a href="index.html" class="btn btn-outline btn-sm" target="_blank">🌐 View Site</a>
+      </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div class="tab-content active" id="tab-dashboard">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="s-icon">📦</div><div class="s-val" id="st-orders">-</div><div class="s-label">Total Orders</div><div class="s-sub" id="st-orders-sub"></div></div>
+        <div class="stat-card"><div class="s-icon">💰</div><div class="s-val" id="st-revenue">-</div><div class="s-label">Total Revenue</div><div class="s-sub" id="st-revenue-sub"></div></div>
+        <div class="stat-card"><div class="s-icon">🛍️</div><div class="s-val" id="st-products">-</div><div class="s-label">Products</div><div class="s-sub" id="st-products-sub"></div></div>
+        <div class="stat-card"><div class="s-icon">👥</div><div class="s-val" id="st-customers">-</div><div class="s-label">Customers</div><div class="s-sub" id="st-customers-sub"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Recent Orders</h3><span id="dash-orders-count"></span></div>
+        <table><thead><tr><th>Order ID</th><th>Customer</th><th>Address</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+        <tbody id="dash-orders"></tbody></table>
+      </div>
+    </div>
+
+    <!-- Analytics -->
+    <div class="tab-content" id="tab-analytics">
+      
+      <div class="stats-grid" style="margin-bottom: 16px; grid-template-columns: repeat(3, 1fr);">
+        <div class="stat-card"><div class="s-label">Analytics Revenue</div><div class="s-val" id="an-revenue">-</div></div>
+        <div class="stat-card"><div class="s-label">Active Orders</div><div class="s-val" id="an-orders">-</div></div>
+        <div class="stat-card"><div class="s-label">Average Order Value (AOV)</div><div class="s-val" id="an-aov">-</div></div>
+      </div>
+
+      <div id="low-stock-banner" style="display:none; background:#fee2e2; border:1.5px solid #e74c3c; border-radius:12px; padding:16px; margin-bottom:24px;">
+        <h4 style="color:#c0392b; margin-bottom:8px; font-size:0.95rem;">⚠️ Low Stock Alerts</h4>
+        <div id="low-stock-list" style="color:#e74c3c; font-size:0.8rem; font-weight:600;"></div>
+      </div>
+
+      <div class="stats-grid" style="margin-bottom: 24px;">
+        <div class="stat-card" style="grid-column: 1 / -1;">
+          <div class="s-label" style="font-size: 1rem; color: var(--ink);">Sales Trend (14 Days)</div>
+          <canvas id="trendChart" style="margin-top: 15px; max-height: 250px;"></canvas>
+        </div>
+        <div class="stat-card" style="grid-column: span 2;">
+          <div class="s-label" style="font-size: 1rem; color: var(--ink);">Best Selling Products</div>
+          <canvas id="bestSellersChart" style="margin-top: 15px; max-height: 250px;"></canvas>
+        </div>
+        <div class="stat-card" style="grid-column: span 2;">
+          <div class="s-label" style="font-size: 1rem; color: var(--ink);">Revenue Contribution</div>
+          <canvas id="revenueChart" style="margin-top: 15px; max-height: 250px;"></canvas>
+        </div>
+      </div>
+      
+      <div class="card">
+        <div class="card-head"><h3>Product Performance & Low Demand</h3></div>
+        <table>
+          <thead>
+            <tr><th>Product Name</th><th>Quantity Sold</th><th>Total Revenue (₹)</th><th>Status</th></tr>
+          </thead>
+          <tbody id="analytics-products-body">
+             <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-orders">
+      <div class="search-bar" style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px; flex-wrap:wrap;">
+        <input type="text" id="order-search" placeholder="Search by name or order ID..." oninput="filterOrders()" style="flex:1; min-width:200px;">
+        <div style="display:flex; align-items:center; gap:10px; background:white; padding:6px 14px; border:1.5px solid var(--border); border-radius:9px; box-shadow:var(--shadow);">
+          <label style="font-size:0.8rem; font-weight:700; color:var(--muted); margin:0;">Export Range:</label>
+          <input type="date" id="export-date" style="border:none; outline:none; font-family:inherit; font-size:0.8rem; cursor:pointer; color:var(--ink); font-weight:600;">
+          <label style="font-size:0.8rem; font-weight:700; color:var(--muted); display:flex; align-items:center; gap:5px; margin:0; cursor:pointer; user-select:none;">
+            <input type="checkbox" id="export-all" onchange="document.getElementById('export-date').disabled = this.checked; if(this.checked){document.getElementById('export-date').style.opacity='0.4'}else{document.getElementById('export-date').style.opacity='1'}" style="accent-color:var(--green);"> All Time
+          </label>
+        </div>
+        <button class="btn btn-green" onclick="exportDailyOrdersCSV()" style="white-space:nowrap; display:flex; align-items:center; gap:6px;">
+          📥 Export CSV
+        </button>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>All Orders</h3><span id="orders-count"></span></div>
+        <table><thead><tr><th>Order ID</th><th>Customer</th><th>Phone</th><th>Address</th><th>Items</th><th>Amount</th><th>Status</th><th>Shipment (Delhivery)</th><th>Date</th></tr></thead>
+        <tbody id="orders-body"></tbody></table>
+      </div>
+      <!-- Order Edit Form Card -->
+      <div class="card" id="order-form-card" style="display:none;margin-bottom:20px;margin-top:20px;">
+        <div class="card-head"><h3 id="order-form-title">Edit Order Details</h3><button class="btn btn-outline btn-sm" onclick="closeOrderForm()">✕ Cancel</button></div>
+        <div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:20px;">
+          <div class="form-field" style="display:flex;flex-direction:column;gap:4px;"><label style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)">Customer Full Name *</label><input type="text" id="of-name" placeholder="John Doe" style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;outline:none;font-family:inherit;"></div>
+          <div class="form-field" style="display:flex;flex-direction:column;gap:4px;"><label style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)">Phone *</label><input type="text" id="of-phone" placeholder="9876543210" style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;outline:none;font-family:inherit;"></div>
+          <div class="form-field" style="display:flex;flex-direction:column;gap:4px;grid-column: span 2;"><label style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)">Street Address *</label><input type="text" id="of-address" placeholder="123 Main St, Floor 2" style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;outline:none;font-family:inherit;"></div>
+          <div class="form-field" style="display:flex;flex-direction:column;gap:4px;"><label style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)">City *</label><input type="text" id="of-city" placeholder="Ratnagiri" style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;outline:none;font-family:inherit;"></div>
+          <div class="form-field" style="display:flex;flex-direction:column;gap:4px;"><label style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)">PIN Code *</label><input type="text" id="of-pin" placeholder="415612" maxlength="6" style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;outline:none;font-family:inherit;"></div>
+          <div class="form-field" style="display:flex;flex-direction:column;gap:4px;grid-column: span 2;"><label style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)">State *</label>
+            <select id="of-state" style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;outline:none;background:white;font-family:inherit;color:var(--ink);"></select>
+          </div>
+        </div>
+        <div style="padding:15px 20px;text-align:right;background:var(--cream);border-top:1px solid var(--border);">
+          <button class="btn btn-green" onclick="saveOrderDetails()">Save Changes</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Products -->
+    <div class="tab-content" id="tab-products">
+      <div style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center">
+        <input type="text" placeholder="Search products..." oninput="filterProducts(this.value)" style="padding:10px 14px;border:1.5px solid var(--border);border-radius:9px;font-family:'Plus Jakarta Sans',sans-serif;font-size:0.85rem;outline:none;width:280px">
+        <button class="btn btn-green" onclick="openProductForm()">+ Add Product</button>
+      </div>
+
+      <!-- Product Form -->
+      <div class="card" id="product-form-card" style="display:none;margin-bottom:20px">
+        <div class="card-head"><h3 id="prod-form-title">Add New Product</h3><button class="btn btn-outline btn-sm" onclick="closeProductForm()">✕ Cancel</button></div>
+        <div class="form-grid">
+          <div class="form-field"><label>Product Name *</label><input type="text" id="pf-name" placeholder="e.g. Premium Vermicompost"></div>
+          <div class="form-field"><label>Price (₹) *</label><input type="number" id="pf-price" placeholder="499"></div>
+          <div class="form-field"><label>Category</label>
+            <select id="pf-cat" onchange="toggleCustomCategoryField(this.value)" style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;outline:none;background:white;font-family:inherit;color:var(--ink);">
+              <option value="Composts">Composts</option>
+              <option value="Soil Amendments">Soil Amendments</option>
+              <option value="Fertilizers">Fertilizers</option>
+              <option value="Pesticides">Pesticides</option>
+              <option value="Liquid Sprays">Liquid Sprays</option>
+              <option value="Other">Other (Specify below...)</option>
+            </select>
+          </div>
+          <div class="form-field" id="pf-cat-custom-field" style="display:none;flex-direction:column;gap:4px;">
+            <label>Specify Custom Category *</label>
+            <input type="text" id="pf-cat-custom" placeholder="e.g. Bio-Inputs" style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;outline:none;font-family:inherit;">
+          </div>
+          <div class="form-field"><label>Stock</label><input type="number" id="pf-stock" placeholder="100"></div>
+
+          <div class="form-field"><label>Min Alert Stock Limit <span style="font-weight:400;text-transform:none;color:var(--muted)">(Optional)</span></label><input type="number" id="pf-min-stock" placeholder="5"></div>
+
+          <div class="form-field"><label>SKU <span style="font-weight:400;text-transform:none;color:var(--muted)">(unique product code)</span></label><input type="text" id="pf-sku" placeholder="e.g. ENS-VC-5KG"></div>
+          <div class="form-field"><label>Weight (kg) <span style="font-weight:400;text-transform:none;color:var(--muted)">— required for shipping</span></label><input type="number" step="0.01" id="pf-weight" placeholder="e.g. 5.5"></div>
+          <div class="form-field"><label>Length (cm)</label><input type="number" step="0.1" id="pf-length" placeholder="e.g. 30"></div>
+          <div class="form-field"><label>Width (cm)</label><input type="number" step="0.1" id="pf-width" placeholder="e.g. 20"></div>
+          <div class="form-field"><label>Height (cm)</label><input type="number" step="0.1" id="pf-height" placeholder="e.g. 15"></div>
+
+          <div class="form-field form-full">
+            <label>Pack Sizes / Variants <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:0.68rem;color:var(--muted)">(Optional: e.g. 1 kg, 5 kg)</span></label>
+            <div class="img-manager">
+              <div class="img-list" id="var-list">
+                <p class="img-empty-msg" id="var-empty-msg">No variants added yet. Add sizes like "1 kg" and their price.</p>
+              </div>
+              <div class="img-add-row" style="gap:8px;">
+                <input type="text" id="pf-var-name" placeholder="Size (e.g. 5 kg)" style="flex:1;">
+                <input type="number" id="pf-var-price" placeholder="Price (₹)" style="flex:1;">
+                <button type="button" class="add-btn" onclick="addVariant()">+ Add Options</button>
+              </div>
+            </div>
+          </div>
+          <div class="form-field form-full">
+            <label>Product Images <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:0.68rem;color:var(--muted)">(up to 6 — first = main display image)</span></label>
+            <div class="img-manager">
+              <div class="img-list" id="img-list">
+                <p class="img-empty-msg" id="img-empty-msg">No images added yet — paste a URL below and click Add.</p>
+              </div>
+              <div class="img-add-row">
+                <input type="text" id="pf-img-input"
+                  placeholder="Paste image URL (https://...) then press Enter or click Add"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();addImage()}">
+                <button type="button" class="add-btn" onclick="addImage()">+ Add Image</button>
+              </div>
+              <p class="img-hint">
+                📁 Upload to <strong>Supabase → Storage → products bucket</strong>, copy public URL and paste above.<br>
+                🔗 Or use any public image URL. You can reorder with ↑ ↓ — top image shows in shop cards.
+              </p>
+            </div>
+          </div>
+          <div class="form-field form-full"><label>Description</label><textarea id="pf-desc" placeholder="Product description..."></textarea></div>
+          
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-green" onclick="saveProduct()">💾 Save Product</button>
+          <button class="btn btn-outline" onclick="closeProductForm()">Cancel</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>All Products</h3><span id="products-count"></span></div>
+        <table><thead><tr><th>Images</th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Actions</th></tr></thead>
+        <tbody id="products-body"></tbody></table>
+      </div>
+    </div>
+
+    <!-- Deals -->
+    <div class="tab-content" id="tab-deals">
+      <!-- Scrolling Announcement Banner Editor -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-head"><h3>📢 Top Scrolling Announcement Banner</h3></div>
+        <div style="padding:20px; display:flex; gap:12px; align-items:center;">
+          <input type="text" id="sb-text" placeholder="Enter scrolling banner announcement text..." style="flex:1; padding:10px 14px; border:1.5px solid var(--border); border-radius:9px; font-family:'Plus Jakarta Sans',sans-serif; font-size:0.85rem; outline:none;">
+          <button class="btn btn-green" onclick="saveScrollingBanner()">💾 Save Banner</button>
+        </div>
+      </div>
+
+      <div style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center">
+        <input type="text" placeholder="Search deals..." oninput="filterDeals(this.value)" style="padding:10px 14px;border:1.5px solid var(--border);border-radius:9px;font-family:'Plus Jakarta Sans',sans-serif;font-size:0.85rem;outline:none;width:280px">
+        <button class="btn btn-green" onclick="openDealForm()">+ Add Deal</button>
+      </div>
+
+      <!-- Deal Form -->
+      <div class="card" id="deal-form-card" style="display:none;margin-bottom:20px">
+        <div class="card-head"><h3 id="deal-form-title">Add New Deal</h3><button class="btn btn-outline btn-sm" onclick="closeDealForm()">✕ Cancel</button></div>
+        <div class="form-grid">
+          <div class="form-field form-full">
+            <label>Link to Product <span style="font-weight:400;text-transform:none;color:var(--muted)">(optional — auto-fills Link URL and Image below with that product's real ID and photo, so you never have to paste them by hand)</span></label>
+            <select id="df-product-picker" onchange="applyDealProduct(this.value)">
+              <option value="">— Not linked to a specific product (custom banner) —</option>
+            </select>
+          </div>
+          <div class="form-field"><label>Title *</label><input type="text" id="df-title" placeholder="e.g. 50% Off Potting Mix"></div>
+          <div class="form-field"><label>Link URL</label><input type="text" id="df-link" placeholder="e.g. shop.html"></div>
+          <div class="form-field form-full">
+            <label>Image URL *</label>
+            <div style="display:flex;gap:12px;align-items:center;">
+              <input type="text" id="df-img" placeholder="Paste image URL (https://...)" style="flex:1;" oninput="document.getElementById('df-img-preview').src = this.value || 'https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=150'">
+              <img id="df-img-preview" src="https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=150" style="width:70px;height:70px;object-fit:cover;border-radius:8px;border:1.5px solid var(--border);background:var(--cream);" onerror="this.src='https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=150'">
+            </div>
+          </div>
+          <div class="form-field"><label>Days Visible <span style="font-weight:400;text-transform:none;color:var(--muted)">(Optional, leave blank for permanent)</span></label><input type="number" id="df-days" placeholder="e.g. 7" min="1"></div>
+          <div class="form-field"><label>Show as Scrolling Banner at Top?</label>
+            <select id="df-is-marquee">
+              <option value="false">No (Show in Carousel Slider)</option>
+              <option value="true">Yes (Show as Scrolling Text at Top)</option>
+            </select>
+          </div>
+          <div class="form-field"><label>Active</label>
+            <select id="df-active">
+              <option value="true">Yes</option>
+              <option value="false">No</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-green" onclick="saveDeal()">💾 Save Deal</button>
+          <button class="btn btn-outline" onclick="closeDealForm()">Cancel</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>All Deals</h3><span id="deals-count"></span></div>
+        <table><thead><tr><th>Image</th><th>Title</th><th>Link</th><th>Type</th><th>Expires</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="deals-body"></tbody></table>
+      </div>
+    </div>
+
+    <!-- Customers -->
+    <div class="tab-content" id="tab-customers">
+      <div class="search-bar">
+        <input type="text" id="cust-search" placeholder="Search customers..." oninput="filterCustomers()">
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>All Customers</h3><span id="customers-count"></span></div>
+        <table><thead><tr><th>Name</th><th>Phone</th><th>Address</th><th>Orders Placed</th><th>Last Active</th></tr></thead>
+        <tbody id="customers-body"></tbody></table>
+      </div>
+    </div>
+
+    <!-- Influencers & Coupons -->
+    <div class="tab-content" id="tab-influencers">
+      <!-- Section Toggle Headers -->
+      <div style="display:flex; gap:12px; margin-bottom:20px;">
+        <button id="inf-btn-coupons" class="btn btn-green" onclick="showInfluencerSubSection('coupons')">🎫 Coupons & Referrals</button>
+        <button id="inf-btn-commissions" class="btn btn-outline" onclick="showInfluencerSubSection('commissions')">💰 Recorded Commissions</button>
+      </div>
+
+      <!-- Subsection: Coupons -->
+      <div id="inf-coupons-sec">
+        <div style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center">
+          <input type="text" placeholder="Search coupons..." oninput="filterCoupons(this.value)" style="padding:10px 14px;border:1.5px solid var(--border);border-radius:9px;font-family:'Plus Jakarta Sans',sans-serif;font-size:0.85rem;outline:none;width:280px">
+          <button class="btn btn-green" onclick="openCouponForm()">+ Create Coupon</button>
+        </div>
+
+        <!-- Coupon Form -->
+        <div class="card" id="coupon-form-card" style="display:none;margin-bottom:20px">
+          <div class="card-head"><h3 id="coupon-form-title">Create Influencer Coupon</h3><button class="btn btn-outline btn-sm" onclick="closeCouponForm()">✕ Cancel</button></div>
+          <div class="form-grid">
+            <div class="form-field"><label>Coupon Code *</label><input type="text" id="cp-code" placeholder="e.g. JANE10" style="text-transform: uppercase;"></div>
+            <div class="form-field"><label>Influencer Name *</label><input type="text" id="cp-name" placeholder="e.g. Jane Doe"></div>
+            <div class="form-field"><label>Discount to Customer (%) *</label><input type="number" id="cp-discount" placeholder="10" min="0" max="100"></div>
+            <div class="form-field"><label>Commission to Influencer (%) *</label><input type="number" id="cp-commission" placeholder="10" min="0" max="100"></div>
+            <div class="form-field"><label>Influencer Email</label><input type="email" id="cp-email" placeholder="jane@example.com"></div>
+            <div class="form-field"><label>Active Status</label>
+              <select id="cp-active">
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-green" onclick="saveCoupon()">💾 Save Coupon</button>
+            <button class="btn btn-outline" onclick="closeCouponForm()">Cancel</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Influencer Coupons</h3><span id="coupons-count">0 coupons</span></div>
+          <div style="overflow-x: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Coupon Code</th>
+                  <th>Influencer</th>
+                  <th>Email</th>
+                  <th>Customer Discount</th>
+                  <th>Influencer Commission</th>
+                  <th>Referral Link</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="coupons-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subsection: Commissions -->
+      <div id="inf-commissions-sec" style="display:none;">
+        <div class="card">
+          <div class="card-head"><h3>Recorded Commissions Ledger</h3><span id="commissions-count">0 records</span></div>
+          <div style="overflow-x: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Influencer</th>
+                  <th>Coupon Used</th>
+                  <th>Order Details</th>
+                  <th>Order Amount</th>
+                  <th>Commission Earned</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="commissions-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shipping Settings -->
+    <div class="tab-content" id="tab-shipping">
+      <div class="card" style="margin-top: 24px;">
+        <div class="card-head"><h3>Delhivery Automation Settings</h3></div>
+        <div style="padding: 22px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; background: var(--cream); padding: 16px 20px; border-radius: 10px; border: 1px solid var(--border);">
+            <div>
+              <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--ink); margin-bottom: 4px;">Automatic Shipment Creation</h4>
+              <p style="font-size: 0.8rem; color: var(--muted); margin: 0; max-width: 500px;">When enabled, shipments will be created in Delhivery automatically once an online payment is verified or a COD order is checked out.</p>
+            </div>
+            <div>
+              <label class="switch" style="position: relative; display: inline-block; width: 48px; height: 26px;">
+                <input type="checkbox" id="delhivery-autoship-toggle" style="opacity: 0; width: 0; height: 0;">
+                <span class="slider" style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .3s; border-radius: 26px;"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+        <style>
+          .switch input:checked + .slider { background-color: var(--green); }
+          .switch .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 4px; bottom: 4px; background-color: white; transition: .3s; border-radius: 50%; }
+          .switch input:checked + .slider:before { transform: translateX(22px); }
+        </style>
+      </div>
+    </div>
+
+  </div>
+</div>

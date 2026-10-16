@@ -111,3 +111,9 @@ temp/
 
 # Manus version file (auto-generated, not part of source)
 client/public/__manus__/version.json
+
+# Large archive files & screen recordings (>50MB)
+*.zip
+*.tar.gz
+*.rar
+**/Screen Recording *.mp4
