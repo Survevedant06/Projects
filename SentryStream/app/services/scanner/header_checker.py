@@ -64,7 +64,7 @@ REQUIRED_HEADERS: list[HeaderSpec] = [
 class HeaderChecker(BaseChecker):
     """Fetches HTTP response headers and validates security posture."""
 
-    def __init__(self, timeout: float = 15.0):
+    def __init__(self, timeout: float = 3.5):
         self._timeout = timeout
 
     async def run(self, target: str) -> CheckResult:

@@ -2,12 +2,14 @@
 
 import { useState, useEffect } from "react";
 import { useToast } from "@/contexts/ToastContext";
+import { useScanSocket } from "@/hooks/useScanSocket";
 import type { Target } from "@/types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8080/api/v1";
 
 export default function TargetsPage() {
   const { addToast } = useToast();
+  const { events } = useScanSocket();
   const [targets, setTargets] = useState<Target[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -17,6 +19,13 @@ export default function TargetsPage() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   useEffect(() => { fetchTargets(); }, []);
+
+  useEffect(() => {
+    const latest = events[0];
+    if (latest?.event === "scan_completed" || latest?.event === "scan_started") {
+      fetchTargets();
+    }
+  }, [events]);
 
   async function fetchTargets() {
     setIsLoading(true);
@@ -99,6 +108,7 @@ export default function TargetsPage() {
       warn: { color: "var(--warn)", bg: "var(--warn-dim)", label: "WARNING" },
       fail: { color: "var(--fail)", bg: "var(--fail-dim)", label: "CRITICAL" },
       error: { color: "var(--fail)", bg: "var(--fail-dim)", label: "ERROR" },
+      scanning: { color: "var(--accent)", bg: "var(--accent-dim)", label: "SCANNING" },
     };
     const c = status ? config[status] : null;
     if (!c) return <span style={{ fontSize: 10, color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>—</span>;

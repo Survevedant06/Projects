@@ -1,19 +1,27 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useScanSocket } from "@/hooks/useScanSocket";
 import type { ScanHistory } from "@/types";
 import CheckRow from "@/components/CheckRow";
 import EmptyState from "@/components/EmptyState";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8080/api/v1";
 
 export default function HistoryPage() {
+  const { events } = useScanSocket();
   const [history, setHistory] = useState<ScanHistory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [filterStatus, setFilterStatus] = useState("all");
 
   useEffect(() => { fetchHistory(); }, []);
+
+  useEffect(() => {
+    if (events[0]?.event === "scan_completed") {
+      fetchHistory();
+    }
+  }, [events]);
 
   async function fetchHistory() {
     setIsLoading(true);
@@ -116,7 +124,7 @@ export default function HistoryPage() {
                         {sc.label}
                       </span>
                       <span style={{ fontSize: 12, fontFamily: "var(--font-mono)", color: "var(--text)" }}>
-                        Target #{scan.target_id}
+                        {scan.target_url ?? `Target #${scan.target_id}`}
                       </span>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 11, fontFamily: "var(--font-mono)", color: "var(--text-muted)" }}>

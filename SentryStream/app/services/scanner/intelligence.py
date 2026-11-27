@@ -7,13 +7,27 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+LOCAL_PHISHING_SIGNATURES = (
+    "phish",
+    "malware",
+    "ransomware",
+    "stealer",
+    "eicar",
+    "fake-login",
+    "credential-harvest",
+    "scam",
+    "trojan",
+)
+
+
 class IntelligenceChecker(BaseChecker):
     """
     Threat Intelligence Aggregator.
-    Queries VirusTotal and Google Safe Browsing to detect known malicious URLs.
+    Queries VirusTotal and Google Safe Browsing to detect known malicious URLs,
+    with local offline phishing signature matching and DEMO_MODE fallback.
     """
 
-    def __init__(self, timeout: float = 10.0):
+    def __init__(self, timeout: float = 3.5):
         self._timeout = timeout
         self._vt_url = "https://www.virustotal.com/api/v3/urls"
         self._gsb_url = f"https://safebrowsing.googleapis.com/v4/threatMatches:find?key={settings.GOOGLE_SAFE_BROWSING_API_KEY}"
@@ -22,6 +36,18 @@ class IntelligenceChecker(BaseChecker):
         findings = []
         total_weight = 0
         status = CheckStatus.PASS
+
+        # 0. Local Offline Phishing Signature Matching (always runs, zero network)
+        lowered = target.lower()
+        matched_sigs = [sig for sig in LOCAL_PHISHING_SIGNATURES if sig in lowered]
+        if matched_sigs:
+            return CheckResult(
+                check_name="threat_intelligence",
+                status=CheckStatus.FAIL,
+                weight=85,
+                detail=f"Local threat signature matched: {', '.join(matched_sigs)}",
+                metadata={"local_signatures": matched_sigs, "demo_mode": settings.DEMO_MODE},
+            )
 
         # 1. VirusTotal Check
         vt_result = await self._check_virustotal(target)
@@ -41,16 +67,17 @@ class IntelligenceChecker(BaseChecker):
             return CheckResult(
                 check_name="threat_intelligence",
                 status=CheckStatus.FAIL,
-                weight=min(total_weight, 100), # Cap penalty
+                weight=min(total_weight, 100),  # Cap penalty
                 detail=" | ".join(findings),
-                metadata={"vt": vt_result, "gsb": gsb_result}
+                metadata={"vt": vt_result, "gsb": gsb_result},
             )
 
+        mode_note = " (offline/demo fallback)" if settings.DEMO_MODE and not settings.VIRUSTOTAL_API_KEY else ""
         return CheckResult(
             check_name="threat_intelligence",
             status=CheckStatus.PASS,
-            detail="No malicious signals detected by TI vendors.",
-            metadata={"vt": vt_result, "gsb": gsb_result}
+            detail=f"No malicious signals detected by TI vendors{mode_note}.",
+            metadata={"vt": vt_result, "gsb": gsb_result, "demo_mode": settings.DEMO_MODE},
         )
 
     async def _check_virustotal(self, target: str) -> Dict[str, Any]:

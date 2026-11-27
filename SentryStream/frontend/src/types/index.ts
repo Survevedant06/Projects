@@ -1,6 +1,7 @@
 // Shared TypeScript interfaces — mirrors the Python Pydantic schemas
 
 export type CheckStatus = "pass" | "warn" | "fail" | "error";
+export type TargetStatus = CheckStatus | "scanning";
 
 export interface CheckResult {
   check_name: string;
@@ -29,12 +30,15 @@ export interface Target {
   label?: string;
   created_at: string;
   last_scanned_at?: string;
-  last_status?: CheckStatus;
+  last_status?: TargetStatus;
+  trust_score?: number | null;
+  risk_level?: string | null;
 }
 
 export interface ScanHistory {
   id: number;
   target_id: number;
+  target_url?: string | null;
   scan_id: string;
   aggregate_status: string;
   trust_score: number;

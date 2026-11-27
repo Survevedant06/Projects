@@ -1,11 +1,12 @@
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator, List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
+from sqlmodel import Session, create_engine, SQLModel, select, text, text
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, BackgroundTasks, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlmodel import Session, create_engine, SQLModel, select
+from sqlmodel import Session, create_engine, SQLModel, select, text
 
 from app.services.scanner.orchestrator import ScanOrchestrator
 from app.services.alerting.webhooks import DiscordAlerter, SlackAlerter
@@ -18,11 +19,33 @@ import uuid
 logger = logging.getLogger(__name__)
 
 # ── Database Setup ────────────────────────────────────────────────────────────
-engine = create_engine(settings.DATABASE_URL)
+connect_args = {"check_same_thread": False} if settings.DATABASE_URL.startswith("sqlite") else {}
+engine = create_engine(settings.DATABASE_URL, connect_args=connect_args)
 
 def get_session():
     with Session(engine) as session:
         yield session
+
+def _ensure_sqlite_columns() -> None:
+    """Safely add new columns to existing SQLite tables if upgrading in-place."""
+    if not settings.DATABASE_URL.startswith("sqlite"):
+        return
+    with engine.begin() as conn:
+        target_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(target)")).fetchall()}
+        if "trust_score" not in target_cols:
+            conn.execute(text("ALTER TABLE target ADD COLUMN trust_score INTEGER"))
+        if "risk_level" not in target_cols:
+            conn.execute(text("ALTER TABLE target ADD COLUMN risk_level VARCHAR"))
+
+        scan_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(scanresult)")).fetchall()}
+        if "target_url" not in scan_cols:
+            conn.execute(text("ALTER TABLE scanresult ADD COLUMN target_url VARCHAR"))
+        if "trust_score" not in scan_cols:
+            conn.execute(text("ALTER TABLE scanresult ADD COLUMN trust_score INTEGER DEFAULT 100"))
+        if "risk_level" not in scan_cols:
+            conn.execute(text("ALTER TABLE scanresult ADD COLUMN risk_level VARCHAR DEFAULT 'Low'"))
+        if "insights" not in scan_cols:
+            conn.execute(text("ALTER TABLE scanresult ADD COLUMN insights JSON DEFAULT '[]'"))
 
 # ── WebSocket Connection Manager ──────────────────────────────────────────────
 class ConnectionManager:
@@ -72,36 +95,70 @@ async def publish_scan_event(event: dict) -> None:
     
     # 2. If completed, persist to DB and Alert
     if event.get("event") == "scan_completed":
-        # Save results to DB
-        with Session(engine) as session:
-            target = session.exec(select(Target).where(Target.url == event["target"])).first()
-            if target:
-                result = ScanResult(
-                    target_id=target.id,
-                    scan_id=event["scan_id"],
-                    aggregate_status=event["aggregate_status"],
-                    trust_score=event.get("trust_score", 100),
-                    risk_level=event.get("risk_level", "Low"),
-                    duration_ms=event["duration_ms"],
-                    started_at=datetime.fromisoformat(event["started_at"]),
-                    finished_at=datetime.fromisoformat(event["finished_at"]),
-                    checks=event["checks"],
-                    insights=event.get("insights", [])
-                )
-                session.add(result)
-                target.last_scanned_at = result.finished_at
-                target.last_status = result.aggregate_status
-                session.add(target)
-                session.commit()
+        try:
+            with Session(engine) as session:
+                target = session.exec(select(Target).where(Target.url == event["target"])).first()
+                if target:
+                    result = ScanResult(
+                        target_id=target.id,
+                        target_url=target.url,
+                        scan_id=event["scan_id"],
+                        aggregate_status=event["aggregate_status"],
+                        trust_score=event.get("trust_score", 100),
+                        risk_level=event.get("risk_level", "Low"),
+                        duration_ms=event.get("duration_ms", 0),
+                        started_at=datetime.fromisoformat(event["started_at"]),
+                        finished_at=datetime.fromisoformat(event["finished_at"]),
+                        checks=event.get("checks", []),
+                        insights=event.get("insights", []),
+                    )
+                    session.add(result)
+                    target.last_scanned_at = result.finished_at
+                    target.last_status = result.aggregate_status
+                    target.trust_score = result.trust_score
+                    target.risk_level = result.risk_level
+                    session.add(target)
+                    session.commit()
+        except Exception as exc:
+            logger.exception("Failed to persist scan result for %s: %s", event.get("target"), exc)
         
         # Trigger alerts
-        await alert_if_unhealthy(event)
+        try:
+            await alert_if_unhealthy(event)
+        except Exception as exc:
+            logger.exception("Failed to dispatch alerts for %s: %s", event.get("target"), exc)
+
+
+async def run_scan_background(target_id: int, target_url: str, scan_id: str) -> None:
+    """Isolated background scan worker with its own error boundary and DB fallback."""
+    started_at = datetime.now(tz=timezone.utc)
+    orchestrator = ScanOrchestrator(publish_fn=publish_scan_event)
+    try:
+        await orchestrator.run_scan(target_url, scan_id)
+    except Exception as exc:
+        logger.exception("Unhandled error in background scan id=%s target=%s: %s", scan_id, target_url, exc)
+        finished_at = datetime.now(tz=timezone.utc)
+        fallback_event = {
+            "event": "scan_completed",
+            "scan_id": scan_id,
+            "target": target_url,
+            "aggregate_status": "error",
+            "trust_score": 0,
+            "risk_level": "Critical",
+            "insights": [f"CRITICAL: Scan failed unexpectedly: {exc}"],
+            "duration_ms": int((finished_at - started_at).total_seconds() * 1000),
+            "started_at": started_at.isoformat(),
+            "finished_at": finished_at.isoformat(),
+            "checks": [],
+        }
+        await publish_scan_event(fallback_event)
 
 # ── Application lifecycle ─────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator:
     logger.info("Initializing Database...")
     SQLModel.metadata.create_all(engine)
+    _ensure_sqlite_columns()
     yield
     logger.info("Shutting down...")
 
@@ -126,17 +183,37 @@ class TargetUpdate(BaseModel):
 
 @app.get("/api/v1/targets", response_model=List[Target])
 async def list_targets(session: Session = Depends(get_session)):
-    return session.exec(select(Target)).all()
+    return session.exec(select(Target).order_by(Target.created_at.desc(), Target.id.desc())).all()
 
 @app.post("/api/v1/targets", response_model=Target)
-async def create_target(data: TargetCreate, session: Session = Depends(get_session)):
-    target = session.exec(select(Target).where(Target.url == data.url)).first()
+async def create_target(
+    data: TargetCreate,
+    background_tasks: BackgroundTasks,
+    session: Session = Depends(get_session),
+):
+    url = data.url.strip()
+    if not url:
+        raise HTTPException(status_code=422, detail="Target URL cannot be empty")
+    if not url.startswith(("http://", "https://")):
+        url = f"https://{url}"
+
+    target = session.exec(select(Target).where(Target.url == url)).first()
     if target:
-        return target
-    target = Target(url=data.url, label=data.label)
-    session.add(target)
-    session.commit()
-    session.refresh(target)
+        target.last_status = "scanning"
+        target.created_at = datetime.now(tz=timezone.utc)
+        if data.label is not None:
+            target.label = data.label
+        session.add(target)
+        session.commit()
+        session.refresh(target)
+    else:
+        target = Target(url=url, label=data.label, last_status="scanning")
+        session.add(target)
+        session.commit()
+        session.refresh(target)
+
+    scan_id = str(uuid.uuid4())
+    background_tasks.add_task(run_scan_background, target.id, target.url, scan_id)
     return target
 
 @app.delete("/api/v1/targets/{target_id}")
@@ -169,10 +246,14 @@ async def trigger_scan(
     if not targets:
         return {"message": "No targets to scan"}
     
-    orchestrator = ScanOrchestrator(publish_fn=publish_scan_event)
+    for t in targets:
+        t.last_status = "scanning"
+        session.add(t)
+    session.commit()
+
     for t in targets:
         scan_id = str(uuid.uuid4())
-        background_tasks.add_task(orchestrator.run_scan, t.url, scan_id)
+        background_tasks.add_task(run_scan_background, t.id, t.url, scan_id)
 
     return {"message": f"Scans queued for {len(targets)} target(s)"}
 
@@ -185,21 +266,37 @@ async def trigger_single_scan(
     target = session.get(Target, target_id)
     if not target:
         raise HTTPException(status_code=404, detail="Target not found")
-    orchestrator = ScanOrchestrator(publish_fn=publish_scan_event)
+    target.last_status = "scanning"
+    session.add(target)
+    session.commit()
+
     scan_id = str(uuid.uuid4())
-    background_tasks.add_task(orchestrator.run_scan, target.url, scan_id)
+    background_tasks.add_task(run_scan_background, target.id, target.url, scan_id)
     return {"message": f"Scan queued for {target.url}", "scan_id": scan_id}
 
 @app.get("/api/v1/scans/history", response_model=List[ScanResult])
 async def get_scan_history(limit: int = 50, session: Session = Depends(get_session)):
-    return session.exec(select(ScanResult).order_by(ScanResult.finished_at.desc()).limit(limit)).all()
+    results = session.exec(
+        select(ScanResult).order_by(ScanResult.finished_at.desc(), ScanResult.id.desc()).limit(limit)
+    ).all()
+    target_map = {t.id: t.url for t in session.exec(select(Target)).all()}
+    for r in results:
+        if not r.target_url:
+            r.target_url = target_map.get(r.target_id)
+    return results
 
 @app.get("/api/v1/scans/history/{target_id}", response_model=List[ScanResult])
 async def get_target_scan_history(target_id: int, limit: int = 20, session: Session = Depends(get_session)):
-    return session.exec(
+    results = session.exec(
         select(ScanResult).where(ScanResult.target_id == target_id)
         .order_by(ScanResult.finished_at.desc()).limit(limit)
     ).all()
+    target = session.get(Target, target_id)
+    if target:
+        for r in results:
+            if not r.target_url:
+                r.target_url = target.url
+    return results
 
 # ── WebSocket Endpoint ────────────────────────────────────────────────────────
 @app.websocket("/ws/scans")

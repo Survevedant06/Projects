@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useToast } from "@/contexts/ToastContext";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1";
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8080/ws/scans";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8080/api/v1";
+const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://127.0.0.1:8080/ws/scans";
 
 export default function SettingsPage() {
   const { addToast } = useToast();

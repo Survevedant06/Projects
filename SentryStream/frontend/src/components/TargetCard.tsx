@@ -21,14 +21,22 @@ const statusConfig: Record<string, { label: string; color: string; bg: string; b
   warn: { label: "WARNING", color: "var(--warn)", bg: "var(--warn-dim)", border: "rgba(255,178,36,0.25)" },
   fail: { label: "CRITICAL", color: "var(--fail)", bg: "var(--fail-dim)", border: "rgba(255,69,115,0.25)" },
   error: { label: "ERROR", color: "var(--fail)", bg: "var(--fail-dim)", border: "rgba(255,69,115,0.25)" },
+  scanning: { label: "SCANNING", color: "var(--accent)", bg: "var(--accent-dim)", border: "rgba(108,140,255,0.25)" },
 };
 
 export default function TargetCard({
   target, index, isExpanded, onToggleExpand, onDelete, onRescan, isDeleting, isScanning, latestEvent,
 }: TargetCardProps) {
-  const status = target.last_status ? statusConfig[target.last_status] : null;
-  const trustScore = latestEvent?.trust_score ?? (target.last_status === "pass" ? 95 : target.last_status === "warn" ? 68 : target.last_status === "fail" ? 32 : 100);
-  const riskLevel = latestEvent?.risk_level ?? (target.last_status === "pass" ? "Low" : target.last_status === "warn" ? "Medium" : target.last_status === "fail" ? "High" : "—");
+  const effectiveStatus = isScanning ? "scanning" : target.last_status;
+  const status = effectiveStatus ? statusConfig[effectiveStatus] : null;
+  const trustScore =
+    latestEvent?.trust_score ??
+    target.trust_score ??
+    (target.last_status === "pass" ? 95 : target.last_status === "warn" ? 68 : target.last_status === "fail" ? 25 : 100);
+  const riskLevel =
+    latestEvent?.risk_level ??
+    target.risk_level ??
+    (target.last_status === "pass" ? "Low" : target.last_status === "warn" ? "Medium" : target.last_status === "fail" ? "Critical" : target.last_status === "scanning" ? "Scanning" : "—");
   const checks: CheckResult[] = latestEvent?.checks ?? [];
   const insights: string[] = latestEvent?.insights ?? [];
 
@@ -55,7 +63,7 @@ export default function TargetCard({
               {target.url}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4, flexWrap: "wrap" }}>
-              {target.last_status && status && (
+              {effectiveStatus && status && (
                 <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", fontWeight: 600, padding: "2px 8px", borderRadius: "var(--radius-full)", color: status.color, background: status.bg, border: `1px solid ${status.border}`, textTransform: "uppercase", letterSpacing: "0.05em" }}>
                   {status.label}
                 </span>

@@ -21,15 +21,16 @@ EXPIRY_WARN_THRESHOLD_DAYS = 30
 class SSLChecker(BaseChecker):
     """Asynchronously validates the SSL/TLS certificate for a hostname."""
 
-    def __init__(self, timeout: float = 10.0):
+    def __init__(self, timeout: float = 3.5):
         self._timeout = timeout
 
     async def run(self, target: str) -> CheckResult:
         hostname = self._extract_hostname(target)
         try:
+            loop = asyncio.get_running_loop()
             cert_info = await asyncio.wait_for(
-                asyncio.get_event_loop().run_in_executor(
-                    None, self._fetch_cert, hostname
+                loop.run_in_executor(
+                    None, self._fetch_cert, hostname, self._timeout
                 ),
                 timeout=self._timeout,
             )
@@ -63,10 +64,10 @@ class SSLChecker(BaseChecker):
         return target.split("/")[0].split(":")[0]
 
     @staticmethod
-    def _fetch_cert(hostname: str) -> dict:
+    def _fetch_cert(hostname: str, timeout: float = 3.5) -> dict:
         """Blocking TLS handshake — run inside a thread executor."""
         ctx = ssl.create_default_context()
-        with socket.create_connection((hostname, 443), timeout=10) as sock:
+        with socket.create_connection((hostname, 443), timeout=timeout) as sock:
             with ctx.wrap_socket(sock, server_hostname=hostname) as tls_sock:
                 cert = tls_sock.getpeercert()
                 cert["protocol"] = tls_sock.version()

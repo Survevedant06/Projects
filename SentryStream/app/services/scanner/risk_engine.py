@@ -28,10 +28,18 @@ class RiskEngine:
 
         # Final score calculation (0-100)
         trust_score = max(0, 100 - penalties)
-        
+
+        # Heuristic FAIL (phishing/impersonation/punycode) always forces Critical risk and < 30 score
+        heuristic_failed = any(
+            r.check_name == "heuristic_analysis" and r.status == CheckStatus.FAIL
+            for r in results
+        )
+        if heuristic_failed:
+            trust_score = min(trust_score, 25)
+
         # Determine Risk Level
         risk_level = "Low"
-        if trust_score < 30 or any(r.weight >= 80 for r in results):
+        if heuristic_failed or trust_score < 30 or any(r.weight >= 80 for r in results):
             risk_level = "Critical"
         elif trust_score < 60 or any(r.weight >= 40 for r in results):
             risk_level = "High"

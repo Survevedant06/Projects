@@ -1,17 +1,25 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useScanSocket } from "@/hooks/useScanSocket";
 import type { ScanHistory } from "@/types";
 import EmptyState from "@/components/EmptyState";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8080/api/v1";
 
 export default function AlertsPage() {
+  const { events } = useScanSocket();
   const [history, setHistory] = useState<ScanHistory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filterSeverity, setFilterSeverity] = useState("all");
 
   useEffect(() => { fetchAlerts(); }, []);
+
+  useEffect(() => {
+    if (events[0]?.event === "scan_completed") {
+      fetchAlerts();
+    }
+  }, [events]);
 
   async function fetchAlerts() {
     setIsLoading(true);
@@ -77,7 +85,7 @@ export default function AlertsPage() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
                     <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", fontWeight: 600, padding: "2px 8px", borderRadius: "var(--radius-full)", color: sev.color, background: sev.bg, textTransform: "uppercase" as const }}>{sev.label}</span>
-                    <span style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: "var(--text-muted)" }}>Target #{alert.target_id}</span>
+                    <span style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: "var(--text-muted)" }}>{alert.target_url ?? `Target #${alert.target_id}`}</span>
                   </div>
                   <div style={{ fontSize: 12, fontFamily: "var(--font-mono)", color: "var(--text-secondary)" }}>
                     Trust: {alert.trust_score} · Risk: {alert.risk_level} · {alert.duration_ms}ms

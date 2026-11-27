@@ -33,6 +33,18 @@ logger = logging.getLogger(__name__)
 PublishFn = Callable[[dict], Awaitable[None]]
 
 
+CHECKER_TIMEOUT_SECONDS = 4.0
+
+CHECKER_NAMES = {
+    IntelligenceChecker: "threat_intelligence",
+    HeuristicEngine: "heuristic_analysis",
+    SSLChecker: "ssl_certificate",
+    HeaderChecker: "security_headers",
+    PortChecker: "open_ports",
+    DeepScanner: "deep_scan",
+}
+
+
 class ScanOrchestrator:
     """Runs all registered checkers against a target and emits structured events."""
 
@@ -48,6 +60,30 @@ class ScanOrchestrator:
         self._risk_engine = RiskEngine()
         self._publish = publish_fn or self._default_publish
 
+    async def _run_checker_safe(self, checker, target: str) -> CheckResult:
+        """Execute a single checker with a strict timeout and exception guard."""
+        check_name = CHECKER_NAMES.get(type(checker), type(checker).__name__.lower())
+        try:
+            if isinstance(checker, HeuristicEngine):
+                return await checker.run(target)
+            return await asyncio.wait_for(checker.run(target), timeout=CHECKER_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            logger.warning("Checker %s timed out after %.1fs for %s", check_name, CHECKER_TIMEOUT_SECONDS, target)
+            return CheckResult(
+                check_name=check_name,
+                status=CheckStatus.ERROR,
+                detail=f"Check timed out after {CHECKER_TIMEOUT_SECONDS:.0f}s (target unreachable or blocked).",
+                metadata={"timeout": True, "timeout_seconds": CHECKER_TIMEOUT_SECONDS},
+            )
+        except Exception as exc:
+            logger.exception("Checker %s failed for %s: %s", check_name, target, exc)
+            return CheckResult(
+                check_name=check_name,
+                status=CheckStatus.ERROR,
+                detail=f"Check error: {exc}",
+                metadata={"error": str(exc)},
+            )
+
     async def run_scan(self, target: str, scan_id: str | None = None) -> dict:
         scan_id = scan_id or str(uuid.uuid4())
         started_at = datetime.now(tz=timezone.utc)
@@ -62,11 +98,26 @@ class ScanOrchestrator:
             "timestamp": started_at.isoformat(),
         })
 
-        # Run all checkers concurrently
-        check_results: list[CheckResult] = await asyncio.gather(
-            *[checker.run(target) for checker in self._checkers],
-            return_exceptions=False,
+        # Run all checkers concurrently with per-checker timeouts and exception isolation
+        raw_results = await asyncio.gather(
+            *[self._run_checker_safe(checker, target) for checker in self._checkers],
+            return_exceptions=True,
         )
+
+        check_results: list[CheckResult] = []
+        for checker, res in zip(self._checkers, raw_results):
+            if isinstance(res, BaseException):
+                check_name = CHECKER_NAMES.get(type(checker), type(checker).__name__.lower())
+                check_results.append(
+                    CheckResult(
+                        check_name=check_name,
+                        status=CheckStatus.ERROR,
+                        detail=f"Unexpected check failure: {res}",
+                        metadata={"error": str(res)},
+                    )
+                )
+            else:
+                check_results.append(res)
 
         # Calculate Risk Report
         risk_report = self._risk_engine.calculate(check_results)

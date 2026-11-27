@@ -14,8 +14,9 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import type { ScanEvent } from "@/types";
 
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8080/ws/scans";
-const RECONNECT_DELAY_MS = 3000;
+const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://127.0.0.1:8080/ws/scans";
+const BASE_RECONNECT_DELAY_MS = 1500;
+const MAX_RECONNECT_DELAY_MS = 15000;
 const MAX_EVENTS = 200;
 
 export function useScanSocket() {
@@ -24,6 +25,7 @@ export function useScanSocket() {
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const attemptsRef = useRef(0);
   const isMounted = useRef(true);
   const connectTimeRef = useRef<number>(0);
 
@@ -36,10 +38,10 @@ export function useScanSocket() {
 
     ws.onopen = () => {
       if (!isMounted.current) return;
+      attemptsRef.current = 0;
       const latency = Date.now() - connectTimeRef.current;
       setLatencyMs(latency);
       setIsConnected(true);
-      console.info(`[useScanSocket] Connected (${latency}ms)`);
     };
 
     ws.onmessage = (msg) => {
@@ -59,12 +61,15 @@ export function useScanSocket() {
       if (!isMounted.current) return;
       setIsConnected(false);
       setLatencyMs(null);
-      console.info(`[useScanSocket] Disconnected. Reconnecting in ${RECONNECT_DELAY_MS}ms…`);
-      reconnectTimer.current = setTimeout(connect, RECONNECT_DELAY_MS);
+      const delay = Math.min(
+        BASE_RECONNECT_DELAY_MS * Math.pow(1.5, attemptsRef.current),
+        MAX_RECONNECT_DELAY_MS
+      );
+      attemptsRef.current += 1;
+      reconnectTimer.current = setTimeout(connect, delay);
     };
 
     ws.onerror = () => {
-      console.warn("[useScanSocket] Connection failed — backend may be offline");
       ws.close();
     };
   }, []);

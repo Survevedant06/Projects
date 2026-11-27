@@ -15,9 +15,9 @@ Write-Host "  ███████║███████╗██║ ╚█�
 Write-Host "  ╚══════╝╚══════╝╚═╝  ╚═══╝   ╚═╝   ╚═╝  ╚═╝   ╚═╝   " -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  SentryStream Dev Launcher" -ForegroundColor White
-Write-Host "  Backend  → http://localhost:8000" -ForegroundColor Green
+Write-Host "  Backend  → http://127.0.0.1:8080" -ForegroundColor Green
 Write-Host "  Frontend → http://localhost:3001" -ForegroundColor Green
-Write-Host "  API Docs → http://localhost:8000/docs" -ForegroundColor DarkGray
+Write-Host "  API Docs → http://127.0.0.1:8080/docs" -ForegroundColor DarkGray
 Write-Host ""
 
 # ── Install frontend deps if node_modules is missing ──────────────────────────
@@ -28,7 +28,7 @@ if (-not (Test-Path "$Frontend\node_modules")) {
 
 # ── Start FastAPI Backend (uses .venv) ────────────────────────────────────────
 Write-Host "[1/2] Starting FastAPI backend (.venv)..." -ForegroundColor Yellow
-$backend = Start-Process cmd -ArgumentList "/k", "cd /d `"$Root`" && `"$Python`" -m uvicorn app.main:app --reload --port 8000" -PassThru
+$backend = Start-Process cmd -ArgumentList "/k", "cd /d `"$Root`" && `"$Python`" -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8080" -PassThru
 
 # ── Start Next.js Frontend (uses cmd to bypass PS execution policy) ───────────
 Write-Host "[2/2] Starting Next.js frontend..." -ForegroundColor Yellow

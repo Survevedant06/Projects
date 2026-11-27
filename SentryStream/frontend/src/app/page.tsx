@@ -10,7 +10,7 @@ import LiveFeed from "@/components/LiveFeed";
 import SearchFilter from "@/components/SearchFilter";
 import EmptyState from "@/components/EmptyState";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8080/api/v1";
 
 export default function DashboardPage() {
   const { events, isConnected, latencyMs, clearEvents } = useScanSocket();
@@ -28,6 +28,46 @@ export default function DashboardPage() {
   const [activeFilter, setActiveFilter] = useState("all");
 
   useEffect(() => { fetchTargets(); }, []);
+
+  // Sync live WebSocket scan events into Dashboard target cards
+  useEffect(() => {
+    const latest = events[0];
+    if (!latest) return;
+
+    if (latest.event === "scan_started") {
+      setTargets((prev) =>
+        prev.map((t) => (t.url === latest.target ? { ...t, last_status: "scanning" } : t))
+      );
+      fetchTargets();
+    } else if (latest.event === "scan_completed") {
+      setTargets((prev) =>
+        prev.map((t) =>
+          t.url === latest.target
+            ? {
+                ...t,
+                last_status: latest.aggregate_status ?? "error",
+                trust_score: latest.trust_score ?? t.trust_score,
+                risk_level: latest.risk_level ?? t.risk_level,
+                last_scanned_at: latest.finished_at ?? new Date().toISOString(),
+              }
+            : t
+        )
+      );
+      setScanningTargetId(null);
+      setIsScanningAll(false);
+      fetchTargets();
+    }
+  }, [events]);
+
+  // Lightweight fallback poll every 2s while any target is scanning
+  const hasScanningTarget = targets.some((t) => t.last_status === "scanning");
+  useEffect(() => {
+    if (!hasScanningTarget) return;
+    const timer = setInterval(() => {
+      fetchTargets();
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [hasScanningTarget]);
 
   async function fetchTargets() {
     setIsLoading(true);
@@ -54,19 +94,24 @@ export default function DashboardPage() {
   }, [newTargetUrl]);
 
   async function addTarget() {
-    if (!newTargetUrl || urlValid === false) return;
+    const trimmed = newTargetUrl.trim();
+    if (!trimmed || urlValid === false) {
+      addToast("Please enter a valid URL, domain, or IP address", "error");
+      return;
+    }
     setAddingTarget(true);
     try {
       const resp = await fetch(`${API_BASE}/targets`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: newTargetUrl }),
+        body: JSON.stringify({ url: trimmed }),
       });
       if (resp.ok) {
+        const created: Target = await resp.json();
         setNewTargetUrl("");
+        setTargets((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
+        addToast(`Target "${created.url}" added — scanning now`, "success");
         await fetchTargets();
-        addToast(`Target "${newTargetUrl}" added successfully`, "success");
-        runScan();
       } else {
         addToast("Failed to add target", "error");
       }
@@ -212,16 +257,16 @@ export default function DashboardPage() {
           )}
         </div>
         <button
-          onClick={addTarget} disabled={addingTarget || urlValid === false}
+          onClick={addTarget} disabled={addingTarget}
           style={{
             display: "flex", alignItems: "center", gap: 6,
             background: addingTarget ? "var(--surface-3)" : "var(--accent)",
             color: addingTarget ? "var(--text-muted)" : "#fff",
             border: "none", padding: "10px 20px", borderRadius: "var(--radius-sm)",
             fontSize: 13, fontWeight: 600, fontFamily: "var(--font-display)",
-            cursor: addingTarget || urlValid === false ? "not-allowed" : "pointer",
+            cursor: addingTarget ? "not-allowed" : "pointer",
             transition: "all var(--transition-fast)", whiteSpace: "nowrap",
-            opacity: urlValid === false ? 0.5 : 1,
+            opacity: urlValid === false ? 0.65 : 1,
           }}
         >
           {addingTarget ? <span className="animate-radar" style={{ display: "inline-block" }}>⟳</span> : "Add + Scan"}

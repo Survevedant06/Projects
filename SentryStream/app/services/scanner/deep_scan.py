@@ -13,7 +13,7 @@ class DeepScanner(BaseChecker):
     Flags suspicious DOM elements such as password fields on HTTP pages or hidden overlays.
     """
 
-    def __init__(self, timeout: float = 15.0):
+    def __init__(self, timeout: float = 3.5):
         self._timeout = timeout
 
     async def run(self, target: str) -> CheckResult:
