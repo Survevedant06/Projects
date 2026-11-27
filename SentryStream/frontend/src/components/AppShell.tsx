@@ -20,17 +20,8 @@ const pageTitles: Record<string, { title: string; accent: string }> = {
   "/settings": { title: "System", accent: "Settings" },
 };
 
-export default function AppShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+function LiveClock() {
   const [currentTime, setCurrentTime] = useState("");
-
-  const activeKey =
-    navItems.find((item) =>
-      item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)
-    )?.key ?? "dashboard";
-
-  const pageTitle = pageTitles[pathname] ?? pageTitles["/"];
 
   useEffect(() => {
     const tick = () => {
@@ -47,6 +38,24 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
   }, []);
+
+  return (
+    <div style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--text-muted)", letterSpacing: "0.05em" }}>
+      {currentTime}
+    </div>
+  );
+}
+
+export default function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  const activeKey =
+    navItems.find((item) =>
+      item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)
+    )?.key ?? "dashboard";
+
+  const pageTitle = pageTitles[pathname] ?? pageTitles["/"];
 
   return (
     <div className="flex min-h-screen" style={{ position: "relative", zIndex: 1 }}>
@@ -203,9 +212,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               </span>
             </h1>
             <div style={{ height: 20, width: 1, background: "var(--border-bright)" }} />
-            <div style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--text-muted)", letterSpacing: "0.05em" }}>
-              {currentTime}
-            </div>
+            <LiveClock />
           </div>
         </header>
 

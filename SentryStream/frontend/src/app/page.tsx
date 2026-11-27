@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useScanSocket } from "@/hooks/useScanSocket";
 import { useToast } from "@/contexts/ToastContext";
 import type { Target, ScanEvent } from "@/types";
@@ -18,7 +18,11 @@ export default function DashboardPage() {
   const [targets, setTargets] = useState<Target[]>([]);
   const [newTargetUrl, setNewTargetUrl] = useState("");
   const [isScanningAll, setIsScanningAll] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isResettingDemo, setIsResettingDemo] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const lastEventKeyRef = useRef<string | null>(null);
+  const debounceRefreshRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [urlValid, setUrlValid] = useState<boolean | null>(null);
   const [addingTarget, setAddingTarget] = useState(false);
   const [expandedTarget, setExpandedTarget] = useState<number | null>(null);
@@ -27,18 +31,45 @@ export default function DashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
 
-  useEffect(() => { fetchTargets(); }, []);
+  const fetchTargets = useCallback(async (background = false) => {
+    if (background) {
+      setIsRefreshing(true);
+    }
+    try {
+      const resp = await fetch(`${API_BASE}/targets`);
+      if (resp.ok) {
+        const data = await resp.json();
+        setTargets(data);
+      }
+    } catch {
+      // Backend may be offline
+    } finally {
+      setInitialLoading(false);
+      setIsRefreshing(false);
+    }
+  }, []);
 
-  // Sync live WebSocket scan events into Dashboard target cards
+  useEffect(() => {
+    fetchTargets(false);
+    return () => {
+      if (debounceRefreshRef.current) clearTimeout(debounceRefreshRef.current);
+    };
+  }, [fetchTargets]);
+
+  // Sync live WebSocket scan events into Dashboard target cards (deduplicated + debounced)
   useEffect(() => {
     const latest = events[0];
     if (!latest) return;
+    if (latest.event !== "scan_started" && latest.event !== "scan_completed") return;
+
+    const eventKey = `${latest.scan_id}:${latest.event}`;
+    if (lastEventKeyRef.current === eventKey) return;
+    lastEventKeyRef.current = eventKey;
 
     if (latest.event === "scan_started") {
       setTargets((prev) =>
         prev.map((t) => (t.url === latest.target ? { ...t, last_status: "scanning" } : t))
       );
-      fetchTargets();
     } else if (latest.event === "scan_completed") {
       setTargets((prev) =>
         prev.map((t) =>
@@ -55,32 +86,23 @@ export default function DashboardPage() {
       );
       setScanningTargetId(null);
       setIsScanningAll(false);
-      fetchTargets();
     }
-  }, [events]);
 
-  // Lightweight fallback poll every 2s while any target is scanning
+    if (debounceRefreshRef.current) clearTimeout(debounceRefreshRef.current);
+    debounceRefreshRef.current = setTimeout(() => {
+      fetchTargets(true);
+    }, 250);
+  }, [events, fetchTargets]);
+
+  // Lightweight fallback poll every 2s strictly while any target is scanning
   const hasScanningTarget = targets.some((t) => t.last_status === "scanning");
   useEffect(() => {
     if (!hasScanningTarget) return;
     const timer = setInterval(() => {
-      fetchTargets();
+      fetchTargets(true);
     }, 2000);
     return () => clearInterval(timer);
-  }, [hasScanningTarget]);
-
-  async function fetchTargets() {
-    setIsLoading(true);
-    try {
-      const resp = await fetch(`${API_BASE}/targets`);
-      const data = await resp.json();
-      setTargets(data);
-    } catch {
-      // Backend may be offline
-    } finally {
-      setIsLoading(false);
-    }
-  }
+  }, [hasScanningTarget, fetchTargets]);
 
   // URL validation
   useEffect(() => {
@@ -111,7 +133,7 @@ export default function DashboardPage() {
         setNewTargetUrl("");
         setTargets((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
         addToast(`Target "${created.url}" added — scanning now`, "success");
-        await fetchTargets();
+        await fetchTargets(true);
       } else {
         addToast("Failed to add target", "error");
       }
@@ -126,7 +148,7 @@ export default function DashboardPage() {
     setDeletingId(id);
     try {
       await fetch(`${API_BASE}/targets/${id}`, { method: "DELETE" });
-      await fetchTargets();
+      await fetchTargets(true);
       addToast("Target removed", "success");
     } catch {
       addToast("Failed to remove target", "error");
@@ -140,10 +162,10 @@ export default function DashboardPage() {
     addToast("Scanning all targets...", "info");
     try {
       await fetch(`${API_BASE}/scans`, { method: "POST" });
+      await fetchTargets(true);
     } catch {
       addToast("Failed to trigger scan", "error");
-    } finally {
-      setTimeout(() => { setIsScanningAll(false); fetchTargets(); }, 3000);
+      setIsScanningAll(false);
     }
   }
 
@@ -152,11 +174,31 @@ export default function DashboardPage() {
     addToast(`Scanning ${url}...`, "info");
     try {
       await fetch(`${API_BASE}/scans/target/${targetId}`, { method: "POST" });
+      await fetchTargets(true);
     } catch {
-      // Fallback to scan all if endpoint doesn't exist
-      try { await fetch(`${API_BASE}/scans`, { method: "POST" }); } catch { /* noop */ }
+      addToast("Failed to trigger scan", "error");
+      setScanningTargetId(null);
+    }
+  }
+
+  async function resetAllData() {
+    setIsResettingDemo(true);
+    try {
+      const resp = await fetch(`${API_BASE}/demo/reset`, { method: "POST" });
+      if (resp.ok) {
+        setTargets([]);
+        setExpandedTarget(null);
+        setScanningTargetId(null);
+        setIsScanningAll(false);
+        clearEvents();
+        addToast("Database reset — 0 targets", "success");
+      } else {
+        addToast("Failed to reset database", "error");
+      }
+    } catch {
+      addToast("Failed to reset database — backend may be offline", "error");
     } finally {
-      setTimeout(() => { setScanningTargetId(null); fetchTargets(); }, 3000);
+      setIsResettingDemo(false);
     }
   }
 
@@ -209,23 +251,41 @@ export default function DashboardPage() {
             {latencyMs && <span style={{ color: "var(--text-muted)" }}>({latencyMs}ms)</span>}
           </div>
         </div>
-        <button
-          onClick={runScan}
-          disabled={isScanningAll}
-          style={{
-            display: "flex", alignItems: "center", gap: 8,
-            background: isScanningAll ? "var(--accent-dim)" : "var(--accent)",
-            color: isScanningAll ? "var(--accent)" : "#fff",
-            border: "none", padding: "8px 20px", borderRadius: "var(--radius-sm)",
-            fontSize: 13, fontWeight: 600, fontFamily: "var(--font-display)",
-            cursor: isScanningAll ? "not-allowed" : "pointer",
-            transition: "all var(--transition-fast)",
-            boxShadow: isScanningAll ? "none" : "var(--shadow-glow-accent)",
-            opacity: isScanningAll ? 0.7 : 1,
-          }}
-        >
-          {isScanningAll ? (<><span className="animate-radar" style={{ display: "inline-block" }}>⟳</span>Scanning...</>) : "▶ Scan All"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button
+            onClick={resetAllData}
+            disabled={isResettingDemo}
+            title="Delete all targets, scan history, and alerts"
+            style={{
+              display: "flex", alignItems: "center", gap: 6,
+              background: "var(--surface-2)", color: "var(--text-secondary)",
+              border: "1px solid var(--border)", padding: "8px 14px", borderRadius: "var(--radius-sm)",
+              fontSize: 12, fontWeight: 500, fontFamily: "var(--font-mono)",
+              cursor: isResettingDemo ? "not-allowed" : "pointer",
+              transition: "all var(--transition-fast)",
+              opacity: isResettingDemo ? 0.6 : 1,
+            }}
+          >
+            {isResettingDemo ? "Resetting..." : "↺ Reset All Data"}
+          </button>
+          <button
+            onClick={runScan}
+            disabled={isScanningAll}
+            style={{
+              display: "flex", alignItems: "center", gap: 8,
+              background: isScanningAll ? "var(--accent-dim)" : "var(--accent)",
+              color: isScanningAll ? "var(--accent)" : "#fff",
+              border: "none", padding: "8px 20px", borderRadius: "var(--radius-sm)",
+              fontSize: 13, fontWeight: 600, fontFamily: "var(--font-display)",
+              cursor: isScanningAll ? "not-allowed" : "pointer",
+              transition: "all var(--transition-fast)",
+              boxShadow: isScanningAll ? "none" : "var(--shadow-glow-accent)",
+              opacity: isScanningAll ? 0.7 : 1,
+            }}
+          >
+            {isScanningAll ? (<><span className="animate-radar" style={{ display: "inline-block" }}>⟳</span>Scanning...</>) : "▶ Scan All"}
+          </button>
+        </div>
       </div>
 
       {/* Stat Cards */}
@@ -292,7 +352,7 @@ export default function DashboardPage() {
           />
         </div>
 
-        {isLoading ? (
+        {initialLoading && targets.length === 0 ? (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))", gap: 16 }}>
             {[1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 200, borderRadius: "var(--radius-lg)" }} />)}
           </div>

@@ -46,8 +46,7 @@ export default function TargetCard({
       style={{
         borderRadius: "var(--radius-lg)",
         overflow: "hidden",
-        transition: "all var(--transition-base)",
-        animation: `slide-up 0.5s ease ${index * 80}ms both`,
+        transition: "border-color var(--transition-fast), box-shadow var(--transition-fast)",
         cursor: "pointer",
       }}
       onClick={onToggleExpand}

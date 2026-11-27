@@ -7,6 +7,12 @@ from app.services.scanner.base import BaseChecker, CheckResult, CheckStatus
 
 logger = logging.getLogger(__name__)
 
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
 class DeepScanner(BaseChecker):
     """
     Simulated Deep DOM Analysis.
@@ -21,7 +27,15 @@ class DeepScanner(BaseChecker):
         is_https = url.startswith("https://")
 
         try:
-            async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=True, verify=False) as client:
+            async with httpx.AsyncClient(
+                timeout=self._timeout,
+                follow_redirects=True,
+                verify=False,
+                headers={
+                    "User-Agent": BROWSER_USER_AGENT,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                },
+            ) as client:
                 resp = await client.get(url)
                 if resp.status_code != 200:
                     return CheckResult(

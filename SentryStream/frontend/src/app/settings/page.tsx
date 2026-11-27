@@ -10,10 +10,27 @@ export default function SettingsPage() {
   const { addToast } = useToast();
   const [discordUrl, setDiscordUrl] = useState("");
   const [slackUrl, setSlackUrl] = useState("");
+  const [isResettingDemo, setIsResettingDemo] = useState(false);
 
   function saveWebhooks() {
     // In a production app, this would save to the backend
     addToast("Webhook settings saved (demo only)", "success");
+  }
+
+  async function resetDemoDatabase() {
+    setIsResettingDemo(true);
+    try {
+      const resp = await fetch(`${API_URL}/demo/reset`, { method: "POST" });
+      if (resp.ok) {
+        addToast("Database reset — 0 targets", "success");
+      } else {
+        addToast("Failed to reset database", "error");
+      }
+    } catch {
+      addToast("Failed to reset database — backend may be offline", "error");
+    } finally {
+      setIsResettingDemo(false);
+    }
   }
 
   const sections: { title: string; icon: string; content: React.ReactNode }[] = [
@@ -71,6 +88,30 @@ export default function SettingsPage() {
               <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: "var(--pass)", background: "var(--pass-dim)", padding: "2px 8px", borderRadius: "var(--radius-full)" }}>ACTIVE</span>
             </div>
           ))}
+        </div>
+      ),
+    },
+    {
+      title: "Reset All Data",
+      icon: "↺",
+      content: (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ fontSize: 12, fontFamily: "var(--font-mono)", color: "var(--text-secondary)", maxWidth: 520 }}>
+            Wipe all targets, scan history, and alerts from SQLite and start with a completely empty slate (0 targets).
+          </div>
+          <button
+            onClick={resetDemoDatabase}
+            disabled={isResettingDemo}
+            style={{
+              background: "var(--fail-dim)", color: "var(--fail)",
+              border: "1px solid rgba(255,69,115,0.3)", padding: "8px 18px",
+              borderRadius: "var(--radius-sm)", fontSize: 12, fontWeight: 600,
+              fontFamily: "var(--font-mono)", cursor: isResettingDemo ? "not-allowed" : "pointer",
+              opacity: isResettingDemo ? 0.6 : 1,
+            }}
+          >
+            {isResettingDemo ? "Resetting..." : "↺ Reset All Data"}
+          </button>
         </div>
       ),
     },

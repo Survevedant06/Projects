@@ -7,6 +7,21 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+from urllib.parse import urlparse
+
+TRUSTED_DOMAINS = (
+    "google.com",
+    "github.com",
+    "microsoft.com",
+    "wikipedia.org",
+    "apple.com",
+    "amazon.com",
+    "cloudflare.com",
+    "mozilla.org",
+    "python.org",
+    "stackoverflow.com",
+)
+
 LOCAL_PHISHING_SIGNATURES = (
     "phish",
     "malware",
@@ -47,6 +62,21 @@ class IntelligenceChecker(BaseChecker):
                 weight=85,
                 detail=f"Local threat signature matched: {', '.join(matched_sigs)}",
                 metadata={"local_signatures": matched_sigs, "demo_mode": settings.DEMO_MODE},
+            )
+
+        # 0b. Trusted Well-Known Domain Baseline Check
+        normalized = target if target.startswith(("http://", "https://")) else f"https://{target}"
+        parsed = urlparse(normalized)
+        hostname = (parsed.hostname or "").lower()
+        if parsed.username is None and any(
+            hostname == d or hostname.endswith(f".{d}") for d in TRUSTED_DOMAINS
+        ):
+            return CheckResult(
+                check_name="threat_intelligence",
+                status=CheckStatus.PASS,
+                weight=0,
+                detail=f"Verified trusted domain baseline ({hostname}).",
+                metadata={"trusted_baseline": True, "hostname": hostname},
             )
 
         # 1. VirusTotal Check

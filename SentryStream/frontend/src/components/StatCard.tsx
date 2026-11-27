@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 interface StatCardProps {
   label: string;
@@ -18,21 +18,26 @@ const colorVars: Record<string, { text: string; glow: string; bg: string; border
   fail: { text: "var(--fail)", glow: "var(--shadow-glow-fail)", bg: "var(--fail-dim)", border: "rgba(255,69,115,0.25)" },
 };
 
-export default function StatCard({ label, value, sub, color, icon, delay = 0 }: StatCardProps) {
-  const [displayValue, setDisplayValue] = useState(0);
+export default function StatCard({ label, value, sub, color, icon }: StatCardProps) {
+  const [displayValue, setDisplayValue] = useState(value);
+  const prevValueRef = useRef(value);
 
   useEffect(() => {
-    if (value === 0) { setDisplayValue(0); return; }
-    const duration = 800;
+    const from = prevValueRef.current;
+    if (from === value) return;
+    prevValueRef.current = value;
+    const duration = 350;
     const startTime = Date.now();
+    let rafId = 0;
     const animate = () => {
       const elapsed = Date.now() - startTime;
       const progress = Math.min(elapsed / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplayValue(Math.round(eased * value));
-      if (progress < 1) requestAnimationFrame(animate);
+      setDisplayValue(Math.round(from + (value - from) * eased));
+      if (progress < 1) rafId = requestAnimationFrame(animate);
     };
-    requestAnimationFrame(animate);
+    rafId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(rafId);
   }, [value]);
 
   const c = colorVars[color] || colorVars.accent;
@@ -48,7 +53,6 @@ export default function StatCard({ label, value, sub, color, icon, delay = 0 }: 
         gap: 10,
         position: "relative",
         overflow: "hidden",
-        animation: `slide-up 0.5s ease ${delay * 100}ms both`,
         cursor: "default",
       }}
       onMouseEnter={(e) => { e.currentTarget.style.boxShadow = c.glow; e.currentTarget.style.borderColor = c.border; }}

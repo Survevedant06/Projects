@@ -1,12 +1,12 @@
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator, List, Optional
-from datetime import datetime, timezone
-from sqlmodel import Session, create_engine, SQLModel, select, text, text
+from datetime import datetime, timezone, timedelta
+from sqlmodel import Session, create_engine, SQLModel, select, text, delete, delete, text
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, BackgroundTasks, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlmodel import Session, create_engine, SQLModel, select, text
+from sqlmodel import Session, create_engine, SQLModel, select, text, delete
 
 from app.services.scanner.orchestrator import ScanOrchestrator
 from app.services.alerting.webhooks import DiscordAlerter, SlackAlerter
@@ -297,6 +297,15 @@ async def get_target_scan_history(target_id: int, limit: int = 20, session: Sess
             if not r.target_url:
                 r.target_url = target.url
     return results
+
+# ── Demo Reset Endpoint ──────────────────────────────────────────────────────
+@app.post("/api/v1/demo/reset")
+async def reset_demo_database(session: Session = Depends(get_session)):
+    session.exec(delete(ScanResult))
+    session.exec(delete(Target))
+    session.commit()
+    return {"status": "ok", "targets_count": 0}
+
 
 # ── WebSocket Endpoint ────────────────────────────────────────────────────────
 @app.websocket("/ws/scans")

@@ -124,6 +124,8 @@ class ScanOrchestrator:
 
         finished_at = datetime.now(tz=timezone.utc)
         aggregate_status = self._aggregate_status(check_results)
+        if risk_report["trust_score"] >= 85 and aggregate_status == CheckStatus.WARN:
+            aggregate_status = CheckStatus.PASS
 
         scan_event = {
             "event": "scan_completed",
